@@ -1,10 +1,80 @@
 {
+  "brand": "Turn Swap Assistant",
   "networks": [
     {
-      "name": "turn_swap"
+      "name": "turn_swap",
+      "front_man": "circle_guide",
+      "hocon": "./turn_swap.network.json",
+      "description": "Rank payout months in a savings circle in private, find swaps that leave nobody worse off, and lock the new order.",
+      "tags": [
+        "agentified-website"
+      ],
+      "sample_queries": [
+        "Who takes the pot in April, and what did I draw?",
+        "My rent is due in May, so I'd like the pot by then. Can you rank the months for me?",
+        "Can the others see my ranking or my reason?",
+        "Find swaps for the circle.",
+        "Find swaps, then lock the new order.",
+        "Can you send my contribution to Bayo?"
+      ]
     }
   ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local actions only."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "turn_swap",
+    "front_man": "circle_guide",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#1c3fb8"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "turn_swap",
+        "front_man": "circle_guide",
+        "aliases": [
+          "turn_swap",
+          "circle_guide"
+        ],
+        "url": "turn_swap"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
   "actions": {
-    "version": 1
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_circle",
+      "save_ranking",
+      "find_swaps",
+      "lock_order"
+    ]
   }
 }
