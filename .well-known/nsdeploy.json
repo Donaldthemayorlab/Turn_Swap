@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "turn_swap",
+      "front_man": "circle_guide",
+      "aliases": [
+        "turn_swap",
+        "circle_guide"
+      ],
+      "url": "turn_swap"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}
