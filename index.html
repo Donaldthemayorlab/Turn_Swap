@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Turn Swap: swap payout months in a savings circle</title>
+    <meta name="description" content="Members of a savings circle rank the payout months in private, and the site finds swaps that leave nobody worse off.">
+    <link rel="agent-manifest" href="agent-manifest.json">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="preload" href="fonts/bitter.woff" as="font" type="font/woff" crossorigin>
+    <link rel="stylesheet" href="styles.css">
+    <script type="module" src="js/app.js"></script>
+    <script type="module" src="site.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="./">Turn Swap</a>
+      <nav aria-label="Page sections">
+        <a href="#rank">Rank months</a>
+        <a href="#swaps">Find swaps</a>
+        <a href="#assistant">Ask</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="intro" aria-labelledby="title">
+        <div>
+          <h1 id="title">Swap payout months without saying why you need the money.</h1>
+          <p>In a savings circle (ajo, esusu, adashe), everyone pays in each month and one member takes the whole pot.
+            Keep the draw you already did. Each member ranks the months in private, and this page finds swaps that leave nobody worse off.</p>
+          <p id="sample-note" class="quiet-text">You are looking at a sample circle with six made-up members. The circle isn't saved anywhere, and no money moves.</p>
+        </div>
+
+        <figure class="thrift-card">
+          <dl class="card-head">
+            <div><dt>Circle</dt><dd id="card-name"></dd></div>
+            <div><dt>Each pays in</dt><dd id="card-contribution"></dd></div>
+            <div><dt>Pot</dt><dd id="card-pot"></dd></div>
+          </dl>
+          <svg id="ring" viewBox="0 0 400 416" role="img"></svg>
+          <figcaption id="ring-caption"></figcaption>
+          <span id="stamp" class="stamp" aria-hidden="true" hidden>Locked</span>
+        </figure>
+      </section>
+
+      <div class="work">
+        <section id="rank" aria-labelledby="rank-heading">
+          <h2 id="rank-heading">Rank the months</h2>
+          <p class="as">
+            <label for="me">Try it as</label>
+            <select id="me"></select>
+          </p>
+          <p id="rank-help">Number 1 is the month you'd like most. To change the ranking, press Clear, then tap the months in the order you'd like the pot.</p>
+          <div id="month-boxes" class="boxes" role="group" aria-labelledby="rank-heading"></div>
+          <p class="buttons">
+            <button id="save" type="button">Save my ranking</button>
+            <button id="clear" type="button" class="plain">Clear</button>
+          </p>
+          <p id="rank-status" class="status" role="status"></p>
+        </section>
+
+        <section id="swaps" aria-labelledby="swaps-heading">
+          <h2 id="swaps-heading">Find swaps</h2>
+          <p id="swap-status" class="status" role="status"></p>
+          <p class="buttons"><button id="find" type="button">Find swaps</button></p>
+          <div id="outcome" hidden>
+            <table>
+              <caption id="outcome-caption"></caption>
+              <thead><tr><th scope="col">Month</th><th scope="col">Takes the pot</th><th scope="col">Drew</th></tr></thead>
+              <tbody id="outcome-rows"></tbody>
+            </table>
+            <p id="lock-row" class="buttons"><button id="lock" type="button">Lock this order</button></p>
+            <div id="lock-ask" class="ask" hidden>
+              <p>Locking makes this order final. You can't undo it.</p>
+              <p class="buttons">
+                <button id="lock-yes" type="button">Lock the order</button>
+                <button id="lock-no" type="button" class="plain">Keep it open</button>
+              </p>
+            </div>
+          </div>
+          <p class="buttons"><button id="reset" type="button" class="plain" hidden>Reset the sample</button></p>
+        </section>
+      </div>
+
+      <section id="how" aria-labelledby="how-heading">
+        <h2 id="how-heading">How it stays fair</h2>
+        <ul id="how-it-works">
+          <li>The circle sees that your ranking is in. It never sees the ranking itself, or your reason.</li>
+          <li>Ordinary code finds two or more members who each prefer the next one's month, and moves them all at once. No AI decides who gets what.</li>
+          <li>You keep the month you drew unless a swap gives you one you ranked higher, so an honest ranking is always your best move.</li>
+        </ul>
+      </section>
+
+      <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+        <h2 id="assistant-heading">Ask the assistant</h2>
+        <p>Say when you need the money in your own words. The assistant turns it into a ranking and can find swaps for you.</p>
+        <p class="assistant-note quiet-text">Your messages and this page's data go to the AI provider you choose in the settings below. If you'd rather not type your reason anywhere, tap the months above instead.</p>
+        <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+        <div id="agent-app">
+          <div data-ns-slot="header"></div>
+          <div class="assistant-panels">
+            <div data-ns-slot="chat"></div>
+            <div data-ns-slot="agents"></div>
+          </div>
+          <div data-ns-slot="settings"></div>
+        </div>
+      </section>
+    </main>
+
+    <noscript><p class="noscript">Turn on JavaScript to rank months and find swaps.</p></noscript>
+  </body>
+</html>
