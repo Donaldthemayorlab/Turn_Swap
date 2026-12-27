@@ -72,6 +72,7 @@
     "bridge": "./bridge/action-bridge.html",
     "agentTools": [
       "get_circle",
+      "rank_by_need",
       "save_ranking",
       "find_swaps",
       "lock_order"

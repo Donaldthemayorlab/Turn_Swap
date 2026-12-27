@@ -2,6 +2,7 @@
 //   <script type="module" src="site.js"></script>
 // The page needs the mount markup from assistant-section.html.
 import { App } from "./js/app.js";
+import { FreeModels } from "./js/free-models.js";
 
 /**
  * Boots the browser runtime in the page's assistant section.
@@ -15,6 +16,23 @@ export class AssistantMount {
    * The first chat message once the visitor has a key: what the assistant can do here.
    */
   static GREETING = "Tell me when you need the pot, and I'll rank the months for you. I can also find swaps and show who takes the pot when.";
+
+  /**
+   * The status line's words once the assistant can answer.
+   */
+  static CONNECTED = "Assistant connected to this page.";
+
+  /**
+   * What the visitor reads before this chat goes to a free model whose host records it.
+   */
+  static RECORDING_DIALOG = {
+    title: "Send this chat to NVIDIA?",
+    sentence: "The free models that don't learn from your messages are full. NVIDIA's may have room, but NVIDIA records what it gets to improve its products. If you typed anything private in this chat, don't send it.",
+    confirm: "Send to NVIDIA",
+    decline: "Don't send it",
+    details: { "AI model": "NVIDIA Nemotron 3.5 Lightning (free)" },
+    exact: `${FreeModels.RECORDED} on openrouter.ai`,
+  };
 
   /**
    * The confirmation dialog's words for each irreversible action. Name each button after
@@ -50,10 +68,11 @@ export class AssistantMount {
       booted.engine.onActionConfirm = AssistantMount.review;
       AssistantMount.defaultConsent = booted.engine.onConsent;
       booted.engine.onConsent = AssistantMount.consent;
+      FreeModels.attach(booted.engine.top.llm, AssistantMount.showBusy, AssistantMount.askAboutRecording);
       const needsKey = AssistantMount.needsKey(booted.engine);
       status.textContent = needsKey
         ? "Assistant needs your AI provider key. Add it in AI model settings below."
-        : "Assistant connected to this page.";
+        : AssistantMount.CONNECTED;
       if (!needsKey) {
         AssistantMount.greet();
       }
@@ -88,6 +107,28 @@ export class AssistantMount {
     if (first) {
       first.textContent = AssistantMount.GREETING;
     }
+  }
+
+  /**
+   * Say in the status line when the visitor's free model is full and another is asked.
+   *
+   * :param busy: True while another model is being asked, and false once that is over.
+   */
+  static showBusy(busy) {
+    document.querySelector("#assistant-status").textContent = busy
+      ? "That free AI model is full. Trying another one…"
+      : AssistantMount.CONNECTED;
+  }
+
+  /**
+   * Ask the visitor before this chat goes to a free model whose host records it.
+   *
+   * :return: A promise of true when the visitor agrees.
+   */
+  static async askAboutRecording() {
+    const agreed = await new Promise(AssistantMount.openDialog.bind(null, AssistantMount.RECORDING_DIALOG));
+    AssistantMount.keepFocusInChat();
+    return agreed;
   }
 
   /**

@@ -189,4 +189,4 @@ body > dialog button { margin-right: 8px; }
   .assistant-review dl { grid-template-columns: 1fr; gap: 0; }
   .assistant-review dd { margin-bottom: 8px; }
 }
-.assistant-review button { min-height: 44px; padding: 10px 16px; border: 1.5px solid var(--ink); border-radius: 4px; background: var(--ink); color: #fff; font: 600 1rem Bitter, Georgia, serif; cursor: pointer; }
+.assistant-review button { min-height: 44px; margin-top: 8px; padding: 10px 16px; border: 1.5px solid var(--ink); border-radius: 4px; background: var(--ink); color: #fff; font: 600 1rem Bitter, Georgia, serif; cursor: pointer; }

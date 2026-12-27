@@ -1,6 +1,7 @@
 // Runs the page. The buttons and the assistant call the same methods here, so both follow
 // the same rules. A method that refuses returns {ok: false, reason} and changes nothing.
 import { CIRCLE } from "./circle-data.js";
+import { rankByNeed } from "./rank-by-need.js";
 import { findSwapRings } from "./swap-rings.js";
 
 const MONTHS = new Map(CIRCLE.months.map((month) => [month.id, month]));
@@ -81,6 +82,12 @@ class CirclePage {
       stillWaitingFor: this.waitingFor(),
       version: this.version,
     };
+  }
+
+  /** Rank the months for a visitor who needs the money by one of them, and save that. */
+  rankByNeed(month) {
+    if (!MONTHS.has(month)) return refuse("That isn't a payout month in this circle.");
+    return this.saveRanking(rankByNeed([...MONTHS.keys()], month));
   }
 
   /** Find the swaps and show the new order. */

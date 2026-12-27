@@ -15,8 +15,27 @@ export function registerActions(actions) {
   });
 
   actions.register({
+    name: "rank_by_need",
+    description: "Rank the payout months for a visitor who needs the money by a certain month, and save that as their ranking, in place of any earlier one. The site puts that month first, then the earlier months, then the later ones. Call it when the visitor says when they need the money. Pass the month only, never the visitor's reason. Returns the full ranking, or ok false with a reason.",
+    effect: "write",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["month"],
+      properties: {
+        month: {
+          type: "string",
+          enum: CIRCLE.months.map((month) => month.id),
+          description: "The id of the month they need the money by, from website_get_circle.",
+        },
+      },
+    },
+    execute: ({ month }) => App.page.rankByNeed(month),
+  });
+
+  actions.register({
     name: "save_ranking",
-    description: "Save the visitor's own ranking of payout months, best first, in place of any earlier one. Call it only when the visitor says which months suit them. Give the months they care about; the site adds the rest in calendar order. Pass months only, never the visitor's reason. Returns the full ranking, or ok false with a reason.",
+    description: "Save the visitor's own ranking of payout months, best first, in place of any earlier one. Call it only when the visitor puts the months in order themselves. Give the months they care about; the site adds the rest in calendar order. Pass months only, never the visitor's reason. Returns the full ranking, or ok false with a reason.",
     effect: "write",
     inputSchema: {
       type: "object",

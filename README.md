@@ -22,7 +22,9 @@ To test the swap code, run this in this folder:
 | --- | --- |
 | `js/circle-data.js` | The sample members, months, amounts and rankings |
 | `js/swap-rings.js` | The swap method ("top trading cycles", Shapley and Scarf, 1974) |
+| `js/rank-by-need.js` | How "I need it by May" becomes a ranking |
 | `js/app.js` | The page, and the rules both the buttons and the assistant follow |
+| `js/free-models.js` | What the chat does when a free AI model is full |
 | `site-actions.js` | What the assistant is allowed to do on the page |
 | `turn_swap.hocon` | The two agents and their instructions |
 | `agent-manifest.json` | The public description other sites and the judges' check read |
