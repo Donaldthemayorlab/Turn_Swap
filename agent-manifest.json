@@ -5,16 +5,16 @@
       "name": "turn_swap",
       "front_man": "circle_guide",
       "hocon": "./turn_swap.network.json",
-      "description": "Rank payout months in a savings circle in private, find swaps that leave nobody worse off, and lock the new order.",
+      "description": "Rank payout months in a savings circle in private, find swaps that leave nobody worse off, and say yes or no to a swap.",
       "tags": [
         "agentified-website"
       ],
       "sample_queries": [
-        "Who takes the pot in April, and what did I draw?",
-        "My rent is due in May, so I'd like the pot by then. Can you rank the months for me?",
+        "Who collects in April, and which month is mine?",
+        "My rent is due in May, so I'd like to collect by then. Can you rank the months for me?",
         "Can the others see my ranking or my reason?",
         "Find swaps for the circle.",
-        "Find swaps, then lock the new order.",
+        "Find swaps, then say yes to mine.",
         "Can you send my contribution to Bayo?"
       ]
     }
@@ -75,7 +75,7 @@
       "rank_by_need",
       "save_ranking",
       "find_swaps",
-      "lock_order"
+      "answer_swap"
     ]
   }
 }

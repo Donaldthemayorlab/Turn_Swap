@@ -1,228 +1,390 @@
-// Runs the page. The buttons and the assistant call the same methods here, so both follow
+// Runs the front page: the sample circle, or a real one when the address ends in
+// #circle=<id>. The buttons and the assistant call the same methods here, so both follow
 // the same rules. A method that refuses returns {ok: false, reason} and changes nothing.
-import { CIRCLE } from "./circle-data.js";
-import { rankByNeed } from "./rank-by-need.js";
-import { findSwapRings } from "./swap-rings.js";
+import { CircleRules } from "./circle-rules.js";
+import { SampleCircle } from "./sample-circle.js";
+import { SERVER } from "./server-address.js";
+import { SharedCircle } from "./shared-circle.js";
+import { shareLink } from "./share-link.js";
+import { listOf, naira } from "./words.js";
 
-const MONTHS = new Map(CIRCLE.months.map((month) => [month.id, month]));
-const MEMBERS = new Map(CIRCLE.members.map((member) => [member.id, member]));
 const byId = (id) => document.getElementById(id);
 const refuse = (reason) => ({ ok: false, reason });
 
 class CirclePage {
-  constructor() {
-    byId("card-name").textContent = CIRCLE.name;
-    byId("card-contribution").textContent = `${CIRCLE.contribution} a month`;
-    byId("card-pot").textContent = CIRCLE.pot;
-    for (const member of CIRCLE.members) {
-      byId("me").append(new Option(member.name, member.id));
-    }
-    this.start();
+  /** Load the circle that the address names, then show it. */
+  static async open() {
+    const id = new URLSearchParams(location.hash.slice(1)).get("circle");
+    const circle = SERVER && id ? new SharedCircle(id) : new SampleCircle();
+    const loaded = await circle.refresh();
+    return new CirclePage(circle, loaded.ok ? "" : loaded.reason);
+  }
 
-    byId("me").addEventListener("change", (event) => this.switchMember(event.target.value));
+  constructor(circle, problem) {
+    this.circle = circle;
+    this.problem = problem; // Why a real circle can't be shown, if it can't.
+    this.draft = []; // The months tapped so far, best first.
+    this.draftOf = ""; // The member and saved ranking the draft started from.
+
     byId("month-boxes").addEventListener("click", (event) => this.tapMonth(event.target.closest("button")?.dataset.month));
     byId("clear").addEventListener("click", () => { this.draft = []; this.render(); });
-    byId("save").addEventListener("click", () => this.show("rank-status", this.saveRanking(this.draft)));
-    byId("find").addEventListener("click", () => this.show("swap-status", this.findSwaps()));
-    byId("lock").addEventListener("click", () => this.askToLock(true));
-    byId("lock-no").addEventListener("click", () => this.askToLock(false));
-    byId("lock-yes").addEventListener("click", () => this.show("swap-status", this.lockOrder({ expectedVersion: this.version })));
-    byId("reset").addEventListener("click", () => { this.start(); byId("me").focus(); });
-  }
-
-  /** Put the sample back to how it was when the page opened. */
-  start() {
-    this.me = CIRCLE.members[0].id;
-    this.saved = {}; // Rankings saved on this page, by member id. They replace the sample ones.
-    this.draft = [...(this.rankingOf(this.me) ?? [])]; // The months tapped so far, best first.
-    this.result = null; // {order, rings} once swaps are found.
-    this.locked = false;
-    this.version = 1; // Goes up with every change, so nobody can lock an order they haven't seen.
-    byId("me").value = this.me;
+    this.onPress("save", "rank-status", () => this.circle.saveRanking(this.draft));
+    this.onPress("find", "swap-status", () => this.circle.findSwaps());
+    this.onPress("say-yes", "swap-status", () => this.circle.answer({ agree: true, expectedVersion: this.view.version }));
+    this.onPress("say-no", "swap-status", () => this.circle.answer({ agree: false, expectedVersion: this.view.version }));
+    if (circle.isSample) this.setUpSample();
+    else this.setUpReal();
     this.render();
   }
 
-  // ---- What the page and the assistant can do ----
+  setUpSample() {
+    byId("start-own").hidden = !SERVER;
+    for (const member of this.view.members) byId("me").append(new Option(member.name, member.id));
+    byId("me").addEventListener("change", (event) => { this.circle.me = event.target.value; this.render(); });
+    byId("reset").addEventListener("click", () => { this.circle.reset(); this.render(); byId("me").focus(); });
+  }
 
-  /** Everything the visitor may know. Other members' rankings are left out on purpose. */
-  getState() {
-    const me = MEMBERS.get(this.me);
-    const ranking = this.rankingOf(this.me);
-    return {
-      circle: { name: CIRCLE.name, eachPaysIn: `${CIRCLE.contribution} a month`, pot: CIRCLE.pot, note: byId("sample-note").textContent.trim() },
-      months: CIRCLE.months.map(({ id, label }) => ({ id, label })),
-      members: CIRCLE.members.map((member) => ({
-        name: member.name,
-        drew: MONTHS.get(member.drew).label,
-        rankingIn: this.rankingOf(member.id) !== null,
-      })),
-      visitor: { name: me.name, drew: MONTHS.get(me.drew).label, ranking: ranking && ranking.map((id) => MONTHS.get(id).label) },
-      newOrder: this.newOrder(),
-      locked: this.locked,
-      version: this.version,
-      howItWorks: [...document.querySelectorAll("#how-it-works li")].map((item) => item.textContent.trim()),
+  setUpReal() {
+    for (const part of document.querySelectorAll("[data-only=sample]")) part.hidden = true;
+    for (const part of document.querySelectorAll("[data-only=real]")) part.hidden = false;
+    byId("organiser").hidden = !this.circle.isOrganiser;
+    this.onPress("join-button", "join-status", async () => {
+      const outcome = await this.circle.pick(byId("who").value);
+      if (outcome.ok) requestAnimationFrame(() => byId("work").scrollIntoView());
+      return outcome;
+    });
+    this.onPress("put-down", "join-status", () => this.circle.putDown());
+    this.onPress("free-button", "organiser-status", async () => {
+      const outcome = await this.circle.free(byId("free").value);
+      return { ...outcome, say: outcome.message };
+    });
+    this.onPress("delete-button", "organiser-status", async () => {
+      if (!byId("delete-sure").checked) return refuse("Tick the box first. A deleted circle can't be brought back.");
+      return this.circle.delete();
+    });
+    shareLink(byId("share"), byId("copy"), () => ({ name: this.view.name, link: location.href }));
+    // The page's own links would replace the circle's id in the address.
+    for (const link of document.querySelectorAll("a[href^='#']")) {
+      link.addEventListener("click", (event) => {
+        event.preventDefault();
+        document.querySelector(link.hash).scrollIntoView();
+      });
+    }
+    this.watch();
+  }
+
+  /** The other members use their own phones, so keep looking for what they changed. */
+  watch() {
+    let quiet = 0;
+    const look = async () => {
+      if (document.visibilityState !== "visible" || this.circle.gone || this.view?.stage === "final") return;
+      quiet += 1;
+      if (quiet > 60 && quiet % 6 > 0) return; // After five quiet minutes, look less often.
+      const before = JSON.stringify(this.view);
+      const loaded = await this.circle.refresh();
+      this.problem = loaded.ok ? "" : loaded.reason;
+      if (JSON.stringify(this.view) === before && !this.circle.gone) return;
+      quiet = 0;
+      this.render();
     };
+    setInterval(look, 5000);
+    document.addEventListener("visibilitychange", () => { quiet = 0; look(); });
   }
 
-  /** Save the visitor's own ranking. Months they leave out follow in calendar order. */
-  saveRanking(months) {
-    if (this.locked) return refuse("The order is locked, so rankings can't change.");
-    if (!Array.isArray(months) || months.length === 0) return refuse("Pick at least one month first.");
-    if (!months.every((id) => MONTHS.has(id))) return refuse("One of those isn't a payout month in this circle.");
-    if (new Set(months).size !== months.length) return refuse("Each month can appear only once.");
-
-    const rest = CIRCLE.months.map((month) => month.id).filter((id) => !months.includes(id));
-    this.saved[this.me] = [...months, ...rest];
-    this.draft = [...this.saved[this.me]];
-    this.changed();
-    return {
-      ok: true,
-      message: `${MEMBERS.get(this.me).name}'s ranking is saved.`,
-      ranking: this.saved[this.me].map((id) => MONTHS.get(id).label),
-      stillWaitingFor: this.waitingFor(),
-      version: this.version,
-    };
+  get view() {
+    return this.circle.view;
   }
 
-  /** Rank the months for a visitor who needs the money by one of them, and save that. */
-  rankByNeed(month) {
-    if (!MONTHS.has(month)) return refuse("That isn't a payout month in this circle.");
-    return this.saveRanking(rankByNeed([...MONTHS.keys()], month));
-  }
+  // ---- What the assistant can do. The page's buttons do the same through onPress ----
 
-  /** Find the swaps and show the new order. */
-  findSwaps() {
-    if (this.locked) return refuse("The order is already locked.");
-    const waiting = this.waitingFor();
-    if (waiting.length > 0) return refuse(`Waiting for a ranking from ${waiting.join(" and ")}.`);
-
-    const ids = CIRCLE.members.map((member) => member.id);
-    const drew = Object.fromEntries(CIRCLE.members.map((member) => [member.id, member.drew]));
-    const rankings = Object.fromEntries(ids.map((id) => [id, this.rankingOf(id)]));
-    this.changed();
-    this.result = findSwapRings(ids, drew, rankings);
+  /** Everything the visitor may know. Other members' rankings never reach this page. */
+  async getState() {
+    const loaded = await this.circle.refresh();
+    if (!loaded.ok) return refuse(loaded.reason);
     this.render();
-    const mine = this.result.order[this.me];
+    const { view } = this;
+    const me = this.member(view.me);
     return {
-      ok: true,
-      message: this.summary(),
-      visitorMonth: MONTHS.get(mine).label,
-      visitorGotChoice: this.rankingOf(this.me).indexOf(mine) + 1,
-      newOrder: this.newOrder(),
-      swaps: this.result.rings.map((ring) => ring.map((id) => MEMBERS.get(id).name)),
-      version: this.version,
+      circle: {
+        name: view.name,
+        eachPaysIn: `${naira(view.contribution)} a month`,
+        collectedEachMonth: naira(view.contribution * view.members.length),
+        note: this.circle.isSample ? byId("sample-note").textContent.trim() : "This is a real circle. No money moves on this site.",
+      },
+      months: view.months.map(({ id, label }) => ({ id, label })),
+      members: view.members.map((member) => ({ name: member.name, collectsIn: this.label(member.month), rankingIn: member.rankingIn })),
+      visitor: me
+        ? { name: me.name, collectsIn: this.label(me.month), ranking: view.ranking && view.ranking.map((id) => this.label(id)) }
+        : "The visitor hasn't picked their name at the top of the page yet.",
+      stage: view.stage,
+      swaps: this.swapsInWords(),
+      version: view.version,
+      howItWorks: [...document.querySelectorAll("#how-it-works li:not([hidden])")].map((item) => item.textContent.trim()),
     };
   }
 
-  /** The one check that locking has to pass. It changes nothing. */
-  checkLock({ expectedVersion }) {
-    if (this.locked) return refuse("The order is already locked.");
-    if (!this.result) return refuse("There is no new order yet. Find swaps first.");
-    if (expectedVersion !== this.version) return refuse("The circle changed since you last looked. Check the new order, then try again.");
-    return { ok: true, newOrder: this.newOrder() };
+  async saveRanking(months) {
+    return this.rankingSaved(await this.circle.saveRanking(months));
   }
 
-  /** Make the new order final. */
-  lockOrder(request) {
-    const check = this.checkLock(request);
+  async rankByNeed(month) {
+    return this.rankingSaved(await this.circle.rankByNeed(month));
+  }
+
+  async findSwaps() {
+    const outcome = await this.circle.findSwaps();
+    this.render();
+    if (!outcome.ok) return refuse(outcome.reason);
+    return {
+      ok: true,
+      message: outcome.message,
+      forTheVisitor: byId("my-swap").textContent,
+      swaps: this.swapsInWords(),
+      orderIfAllAgree: this.rows().map((row) => ({ month: row.month.label, member: row.member.name, before: this.label(row.from) })),
+      version: this.view.version,
+    };
+  }
+
+  /** The check before the visitor confirms an answer, with what the dialog shows. */
+  checkAnswer(request) {
+    const check = CircleRules.checkAnswer(this.view, request);
     if (!check.ok) return check;
-    this.locked = true;
-    this.version += 1;
+    const inWords = ({ from, to }) => `${this.label(from)} to ${this.label(to)}`;
+    return {
+      ok: true,
+      details: {
+        "Your answer": request.agree ? "Yes" : "No",
+        ...Object.fromEntries(check.swap.moves.map((move) => [this.member(move.member).name, inWords(move)])),
+      },
+    };
+  }
+
+  async answerSwap(request) {
+    const outcome = await this.circle.answer(request);
     this.render();
-    return { ok: true, message: "The order is locked.", finalOrder: this.newOrder(), version: this.version };
+    if (!outcome.ok) return refuse(outcome.reason);
+    return { ok: true, message: outcome.message, stage: this.view.stage, swaps: this.swapsInWords(), version: this.view.version };
   }
 
   // ---- Helpers ----
 
-  /** Switch who the visitor is trying the page as. Only the page can do this, not the assistant. */
-  switchMember(id) {
-    this.me = id;
-    this.draft = [...(this.rankingOf(id) ?? [])];
+  member(id) {
+    return this.view.members.find((member) => member.id === id) ?? null;
+  }
+
+  label(month) {
+    return this.view.months.find(({ id }) => id === month).label;
+  }
+
+  names(ids) {
+    return listOf(ids.map((id) => this.member(id).name));
+  }
+
+  waitingForRankings() {
+    return this.view.members.filter((member) => !member.rankingIn).map((member) => member.name);
+  }
+
+  mySwap() {
+    return this.view.swaps?.find((swap) => swap.moves.some((move) => move.member === this.view.me)) ?? null;
+  }
+
+  rankingSaved(outcome) {
     this.render();
+    if (!outcome.ok) return refuse(outcome.reason);
+    return {
+      ok: true,
+      message: outcome.message,
+      ranking: this.view.ranking.map((id) => this.label(id)),
+      stillWaitingFor: this.waitingForRankings(),
+      version: this.view.version,
+    };
   }
 
-  tapMonth(id) {
-    if (!id || this.locked) return;
-    this.draft = this.draft.includes(id) ? this.draft.filter((other) => other !== id) : [...this.draft, id];
-    this.render();
-    byId("month-boxes").querySelector(`[data-month="${id}"]`).focus();
+  swapsInWords() {
+    const status = {
+      waiting: (swap) => `needs a yes from ${this.names(swap.waitingFor)}`,
+      agreed: () => "agreed by everyone in it, so it is final",
+      off: () => "off, because someone in it said no",
+    };
+    return this.view.swaps && this.view.swaps.map((swap) => ({
+      moves: swap.moves.map((move) => ({ member: this.member(move.member).name, from: this.label(move.from), to: this.label(move.to) })),
+      status: status[swap.status](swap),
+    }));
   }
 
-  /** A member's ranking, or null while the circle is still waiting for it. */
-  rankingOf(id) {
-    return this.saved[id] ?? MEMBERS.get(id).sampleRanking ?? null;
-  }
-
-  waitingFor() {
-    return CIRCLE.members.filter((member) => this.rankingOf(member.id) === null).map((member) => member.name);
-  }
-
-  /** A ranking changed, so any order found earlier no longer counts. */
-  changed() {
-    this.result = null;
-    this.version += 1;
-    this.render();
-  }
-
-  newOrder() {
-    if (!this.result) return null;
-    return CIRCLE.months.map((month) => {
-      const member = CIRCLE.members.find((candidate) => this.result.order[candidate.id] === month.id);
-      return { month: month.label, member: member.name, drew: MONTHS.get(member.drew).label, swapped: member.drew !== month.id };
+  /** Who collects when if every swap that isn't off goes ahead, one row for each month. */
+  rows() {
+    const going = (this.view.swaps ?? []).filter((swap) => swap.status !== "off").flatMap((swap) => swap.moves);
+    const moves = new Map(going.map((move) => [move.member, move]));
+    return this.view.months.map((month) => {
+      const member = this.view.members.find((candidate) => (moves.get(candidate.id)?.to ?? candidate.month) === month.id);
+      return { month, member, from: moves.get(member.id)?.from ?? month.id };
     });
   }
 
-  summary() {
-    const moved = this.newOrder().filter((row) => row.swapped).length;
-    if (moved === 0) return "No swap helps anyone, so everyone keeps the month they drew.";
-    const biggest = Math.max(...this.result.rings.map((ring) => ring.length));
-    const how = biggest > 2 ? `, including a ${biggest}-person swap` : "";
-    return `${moved} of ${CIRCLE.members.length} members get a month they like better${how}. Nobody is worse off.`;
+  tapMonth(id) {
+    if (!id) return;
+    this.draft = this.draft.includes(id) ? this.draft.filter((other) => other !== id) : [...this.draft, id];
+    this.render();
+  }
+
+  /**
+   * Run a button's work once per press, then draw the page again. When the work is refused,
+   * say why. When it isn't, the page itself shows what changed, unless the outcome has more
+   * to say.
+   */
+  onPress(id, status, work) {
+    const button = byId(id);
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      byId(status).textContent = "";
+      const outcome = await work();
+      button.disabled = false;
+      this.render();
+      const said = outcome.ok ? outcome.say : outcome.reason;
+      if (said) byId(status).textContent = said;
+      // A button that has done its work may be gone. Don't leave the keyboard at the top.
+      if (document.activeElement === document.body) byId(status).focus();
+    });
   }
 
   // ---- Drawing ----
 
-  show(id, outcome) {
-    byId(id).textContent = outcome.ok ? outcome.message : outcome.reason;
-  }
-
-  askToLock(asking) {
-    byId("lock-ask").hidden = !asking;
-    byId("lock-row").hidden = asking;
-    byId(asking ? "lock-no" : "lock").focus();
-  }
-
   render() {
-    this.drawRing();
-    this.drawBoxes();
+    const { view, circle } = this;
+    const lost = !view || circle.gone;
+    byId("card").hidden = lost;
+    byId("work").hidden = lost;
+    if (!circle.isSample) this.drawRealIntro(lost);
+    if (lost) return;
 
-    const mine = this.rankingOf(this.me);
-    const unsaved = mine !== null && mine.join() !== this.draft.join();
-    byId("save").disabled = this.locked || this.draft.length === 0 || !unsaved && mine !== null;
-    byId("clear").disabled = this.locked || this.draft.length === 0;
-    byId("rank-status").textContent = this.locked
-      ? ""
-      : unsaved ? "Save this ranking to use it." : mine ? `${MEMBERS.get(this.me).name}'s ranking is in.` : "";
+    const start = `${view.me} ${view.ranking}`;
+    if (this.draftOf !== start) {
+      this.draft = [...(view.ranking ?? [])];
+      this.draftOf = start;
+    }
+    byId("card-name").textContent = view.name;
+    byId("card-contribution").textContent = `${naira(view.contribution)} a month`;
+    byId("card-pot").textContent = `${naira(view.contribution * view.members.length)} a month`;
+    this.drawOrder();
+    this.drawRanking();
+    this.drawSwaps();
+  }
 
-    const waiting = this.waitingFor();
-    const inCount = CIRCLE.members.length - waiting.length;
-    byId("find").hidden = this.locked;
-    byId("find").disabled = waiting.length > 0;
-    if (this.locked) byId("swap-status").textContent = "The order is locked.";
-    else if (this.result) byId("swap-status").textContent = this.summary();
-    else if (waiting.length > 0) byId("swap-status").textContent = `${inCount} of ${CIRCLE.members.length} rankings are in. Waiting for ${waiting.join(" and ")}.`;
-    else byId("swap-status").textContent = `All ${inCount} rankings are in.`;
+  drawRealIntro(lost) {
+    const { view, circle } = this;
+    byId("join").hidden = lost || Boolean(view.me);
+    byId("joined").hidden = lost || !view.me;
+    byId("organiser").hidden = lost || !circle.isOrganiser;
+    byId("title").textContent = lost ? "This circle isn't here." : view.name;
+    if (lost) {
+      byId("lead").textContent = circle.gone ? "It was deleted, or the link isn't complete. Ask the person who sent you the link." : this.problem;
+      return;
+    }
+    byId("lead").textContent = `${view.members.length} people pay in ${naira(view.contribution)} each month, and one of them collects ${naira(view.contribution * view.members.length)}.${view.stage === "ranking" ? " See if swapping months helps anyone." : ""}`;
+    const taken = (member) => member.joined && !circle.holds(member.id);
+    CirclePage.fillSelect(byId("who"), view.members.map((member) => new Option(taken(member) ? `${member.name} (on another phone)` : member.name, member.id, false, false)), view.members.map(taken));
+    CirclePage.fillSelect(byId("free"), view.members.filter((member) => member.joined).map((member) => new Option(member.name, member.id)));
+    byId("free-button").disabled = !view.members.some((member) => member.joined);
+    if (view.me) byId("joined-line").textContent = `You're ${this.member(view.me).name}. You collect in ${this.label(this.member(view.me).month)}.`;
+    byId("see-swap").hidden = !this.mySwap()?.waitingFor.includes(view.me);
+  }
 
-    byId("outcome").hidden = !this.result;
-    byId("lock-row").hidden = this.locked;
-    byId("lock-ask").hidden = true;
-    byId("stamp").hidden = !this.locked;
-    byId("reset").hidden = !this.locked;
-    byId("outcome-caption").textContent = this.locked ? "Final order" : "New order";
-    byId("outcome-rows").replaceChildren(...(this.newOrder() ?? []).map((row) => {
+  /** Put new options in a select, but only when they changed, so an open list stays open. */
+  static fillSelect(select, options, disabled = []) {
+    options.forEach((option, index) => { option.disabled = disabled[index] ?? false; });
+    const looks = (list) => [...list].map((option) => `${option.value} ${option.text} ${option.disabled}`).join();
+    if (looks(select.options) === looks(options)) return;
+    const chosen = select.value;
+    select.replaceChildren(...options);
+    const keep = options.find((option) => option.value === chosen && !option.disabled) ?? options.find((option) => !option.disabled);
+    if (keep) keep.selected = true;
+  }
+
+  drawRanking() {
+    const { view, draft } = this;
+    const closed = view.stage === "final" || (view.swaps ?? []).some((swap) => swap.status === "agreed");
+    byId("rank").hidden = !view.me || !this.circle.isSample && view.stage === "final";
+    this.drawBoxes(closed);
+    const unsaved = (view.ranking ?? []).join() !== draft.join();
+    byId("save").disabled = closed || draft.length === 0 || !unsaved;
+    byId("clear").disabled = closed || draft.length === 0;
+    byId("rank-status").textContent = closed
+      ? "Rankings are closed."
+      : unsaved && draft.length > 0 ? "Save this ranking to use it." : view.ranking ? `${this.member(view.me).name}'s ranking is in.` : "";
+  }
+
+  drawBoxes(closed) {
+    const holder = byId("month-boxes");
+    const { months } = this.view;
+    if (holder.children.length !== months.length) {
+      holder.replaceChildren(...months.map((month) => {
+        const box = document.createElement("button");
+        box.type = "button";
+        box.dataset.month = month.id;
+        const name = document.createElement("span");
+        name.textContent = month.short;
+        const mark = document.createElement("span");
+        mark.className = "mark";
+        box.append(name, mark);
+        return box;
+      }));
+    }
+    months.forEach((month, index) => {
+      const place = this.draft.indexOf(month.id) + 1;
+      const box = holder.children[index];
+      box.disabled = closed;
+      box.setAttribute("aria-pressed", String(place > 0));
+      box.setAttribute("aria-label", place > 0 ? `${month.label}, your choice number ${place}` : `${month.label}, not ranked`);
+      box.lastElementChild.textContent = place > 0 ? String(place) : "";
+    });
+  }
+
+  drawSwaps() {
+    const { view } = this;
+    const waiting = this.waitingForRankings();
+    const total = view.members.length;
+    const found = view.swaps !== null && view.swaps.length > 0;
+    const going = (view.swaps ?? []).filter((swap) => swap.status !== "off");
+    const asked = going.flatMap((swap) => swap.waitingFor);
+
+    byId("find").hidden = view.stage !== "ranking";
+    byId("find").disabled = waiting.length > 0 || !view.me;
+    byId("swap-status").textContent = {
+      ranking: () => {
+        if (found) return "Every swap is off, so everyone keeps their month. Anyone can change their ranking, then find swaps again.";
+        if (view.swaps) return CircleRules.summary(view);
+        if (waiting.length === 0) return `All ${total} rankings are in.`;
+        return `${total - waiting.length} of ${total} rankings are in. Waiting for ${listOf(waiting)}.`;
+      },
+      answering: () => `${CircleRules.summary({ members: view.members, swaps: going })} ${this.circle.isSample ? "In this sample, everyone else says yes." : `Waiting for ${this.names(asked)}.`}`,
+      final: () => "The order is final.",
+    }[view.stage]();
+
+    const mine = this.mySwap();
+    const move = mine?.moves.find((candidate) => candidate.member === view.me);
+    const open = mine?.status === "waiting";
+    const answered = open && !mine.waitingFor.includes(view.me);
+    byId("my-swap").textContent = !found || !view.me ? "" : this.mySwapInWords(mine, move, answered);
+    byId("answer").hidden = !open;
+    if (open) {
+      const others = mine.moves.filter((candidate) => candidate !== move);
+      byId("answer-others").textContent = `${others.map((other) => `${this.member(other.member).name} moves from ${this.label(other.from)} to ${this.label(other.to)}.`).join(" ")} The swap is final when all ${mine.moves.length} of you say yes. If anyone stays, it's off.`;
+      byId("answer-rule").textContent = view.leavingRule ? `Your circle's rule for leaving early: ${view.leavingRule}` : "";
+      byId("say-yes").hidden = answered;
+      byId("say-yes").textContent = `Yes, swap to ${this.label(move.to)}`;
+      byId("say-no").textContent = answered ? `Stay in ${this.label(move.from)} instead` : `Stay in ${this.label(move.from)}`;
+    }
+
+    byId("outcome").hidden = !found;
+    byId("outcome-caption").textContent = view.stage === "final" ? "Final order" : "New order, if everyone agrees";
+    byId("stamp").hidden = view.stage !== "final";
+    byId("reset").hidden = !this.circle.isSample || view.stage !== "final";
+    byId("outcome-rows").replaceChildren(...this.rows().map(({ month, member, from }) => {
       const line = document.createElement("tr");
-      line.className = row.swapped ? "swapped" : "";
-      for (const text of [row.month, row.member, row.swapped ? row.drew : "Same month"]) {
+      const moved = from !== month.id;
+      line.className = moved ? "swapped" : "";
+      for (const text of [month.label, member.name, moved ? this.label(from) : "Same month"]) {
         const cell = document.createElement("td");
         cell.textContent = text;
         line.append(cell);
@@ -231,27 +393,35 @@ class CirclePage {
     }));
   }
 
-  drawBoxes() {
-    byId("month-boxes").replaceChildren(...CIRCLE.months.map((month) => {
-      const place = this.draft.indexOf(month.id) + 1;
-      const box = document.createElement("button");
-      box.type = "button";
-      box.dataset.month = month.id;
-      box.disabled = this.locked;
-      box.setAttribute("aria-pressed", String(place > 0));
-      box.setAttribute("aria-label", place > 0 ? `${month.label}, your choice number ${place}` : `${month.label}, not ranked`);
-      const name = document.createElement("span");
-      name.textContent = month.short;
-      const mark = document.createElement("span");
-      mark.className = "mark";
-      mark.textContent = place > 0 ? String(place) : "";
-      box.append(name, mark);
-      return box;
-    }));
+  mySwapInWords(swap, move, answered) {
+    const { name, month } = this.member(this.view.me);
+    if (!swap) return `${name} isn't in a swap, and keeps ${this.label(month)}.`;
+    if (swap.status === "off") return `Someone in ${name}'s swap said no, so ${name} keeps ${this.label(month)}.`;
+    if (swap.status === "agreed") return `${name}'s swap is agreed. ${name} collects in ${this.label(move.to)} instead of ${this.label(move.from)}.`;
+    if (answered) return `${name} said yes to ${this.label(move.to)}. Waiting for ${this.names(swap.waitingFor)}.`;
+    return `${name} can collect in ${this.label(move.to)} instead of ${this.label(move.from)}.`;
   }
 
-  /** The circle as a ring of months. Lines show who moved, from the month they drew. */
-  drawRing() {
+  /** The circle as a ring of months, or as a list when there are too many for a ring. */
+  drawOrder() {
+    const { view } = this;
+    const rows = this.rows();
+    const changed = rows.some((row) => row.from !== row.month.id);
+    const title = view.stage === "final" ? "The final order" : changed ? "The new order, if everyone agrees" : "Who collects when";
+    byId("order-caption").textContent = changed && rows.length <= 8 ? `${title}. Lines show each move.` : title;
+    byId("ring").hidden = rows.length > 8;
+    byId("order-list").hidden = rows.length <= 8;
+    if (rows.length > 8) {
+      byId("order-list").replaceChildren(...rows.map(({ month, member }) => {
+        const line = document.createElement("li");
+        const name = document.createElement("strong");
+        name.textContent = member.name;
+        line.append(`${month.short} `, name);
+        return line;
+      }));
+      return;
+    }
+
     const svg = byId("ring");
     const make = (tag, attributes, text) => {
       const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -259,23 +429,21 @@ class CirclePage {
       if (text) node.textContent = text;
       return node;
     };
-    const seats = new Map(CIRCLE.months.map((month, index) => {
-      const angle = (index / CIRCLE.months.length) * 2 * Math.PI - Math.PI / 2;
+    const seats = new Map(rows.map(({ month }, index) => {
+      const angle = (index / rows.length) * 2 * Math.PI - Math.PI / 2;
       return [month.id, { x: 200 + 146 * Math.cos(angle), y: 208 + 172 * Math.sin(angle) }];
     }));
 
-    const parts = [];
     const head = make("marker", { id: "head", viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto-start-reverse" });
     head.append(make("path", { d: "M0 0 10 5 0 10z", class: "head" }));
     const defs = make("defs", {});
     defs.append(head);
-    parts.push(defs);
+    const parts = [defs];
 
-    for (const member of CIRCLE.members) {
-      const to = this.result?.order[member.id];
-      if (!to || to === member.drew) continue;
-      const a = seats.get(member.drew);
-      const b = seats.get(to);
+    for (const { month, from } of rows) {
+      if (from === month.id) continue;
+      const a = seats.get(from);
+      const b = seats.get(month.id);
       const length = Math.hypot(b.x - a.x, b.y - a.y);
       const [ux, uy] = [(b.x - a.x) / length, (b.y - a.y) / length];
       // Start and stop outside the boxes, and bow to one side so two-way swaps don't overlap.
@@ -287,25 +455,21 @@ class CirclePage {
         "marker-end": "url(#head)",
       }));
     }
-
-    const names = [];
-    for (const month of CIRCLE.months) {
-      const holder = CIRCLE.members.find((member) => (this.result ? this.result.order[member.id] : member.drew) === month.id);
+    for (const { month, member } of rows) {
       const { x, y } = seats.get(month.id);
-      names.push(`${month.short} ${holder.name}`);
+      const name = member.name.length > 9 ? `${member.name.slice(0, 8)}…` : member.name;
       parts.push(
         make("rect", { x: x - 46, y: y - 27, width: 92, height: 54, class: "seat" }),
         make("text", { x, y: y - 7, class: "seat-month" }, month.short),
-        make("text", { x, y: y + 15, class: "seat-name" }, holder.name),
+        make("text", { x, y: y + 15, class: "seat-name" }, name),
       );
     }
     svg.replaceChildren(...parts);
-    svg.setAttribute("aria-label", `${this.result ? "The new order" : "The draw"}: ${names.join(", ")}.`);
-    byId("ring-caption").textContent = this.result ? "The new order. Lines show each move." : "The draw";
+    svg.setAttribute("aria-label", `${title}: ${rows.map(({ month, member }) => `${month.short} ${member.name}`).join(", ")}.`);
   }
 }
 
-// site.js and site-actions.js use this same page object, so there is only one copy of the circle.
-export class App {
-  static page = new CirclePage();
-}
+/**
+ * The one page object, which site.js and site-actions.js share with the buttons.
+ */
+export const App = { page: await CirclePage.open() };

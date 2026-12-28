@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Start a circle: Turn Swap</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="preload" href="fonts/bitter.woff" as="font" type="font/woff" crossorigin>
+    <link rel="stylesheet" href="styles.css">
+    <script type="module" src="js/start.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="./">Turn Swap</a>
+    </header>
+
+    <main class="start">
+      <form id="form" novalidate>
+        <h1>Start your circle.</h1>
+        <p>Fill in the order your circle already has. You get one link to send to everyone, and each person ranks the months on their own phone.</p>
+
+        <p class="field">
+          <label for="name">What is your circle called?</label>
+          <input id="name" maxlength="40" autocomplete="off" required>
+        </p>
+        <p class="field">
+          <label for="contribution">What does each person pay in a month?</label>
+          <span class="money"><span aria-hidden="true">₦</span><input id="contribution" inputmode="numeric" autocomplete="off" aria-describedby="collects" required></span>
+          <span id="collects" class="quiet-text"></span>
+        </p>
+        <p class="field">
+          <label for="first-month">When does the first person collect?</label>
+          <select id="first-month"></select>
+        </p>
+
+        <fieldset>
+          <legend>Who collects, in order?</legend>
+          <p class="quiet-text">Include yourself. First names are enough.</p>
+          <ol id="people" class="people"></ol>
+          <p><button id="add" type="button" class="plain">Add another person</button></p>
+        </fieldset>
+
+        <p class="field">
+          <label for="leaving-rule">What happens if someone collects early and stops paying? (You can leave this empty.)</label>
+          <textarea id="leaving-rule" rows="2" maxlength="160"></textarea>
+          <span class="quiet-text">Everyone sees this before they agree to a swap.</span>
+        </p>
+
+        <p class="buttons"><button id="create" type="submit">Create the link</button></p>
+        <p id="status" class="status" role="status"></p>
+      </form>
+
+      <section id="ready" aria-labelledby="ready-title" hidden>
+        <h1 id="ready-title" tabindex="-1">Your circle is ready.</h1>
+        <p>Send this link to everyone in the circle, and only to them. Each person opens it, picks their name and ranks the months.</p>
+        <p class="link"><a id="link" href="./"></a></p>
+        <p class="buttons">
+          <button id="share" type="button">Share the link</button>
+          <button id="copy" type="button" class="plain">Copy the link</button>
+        </p>
+        <p>You are in the circle too, so <a id="open" href="./">open it and pick your own name</a>. Keep using this phone: it can free a name that the wrong person picked.</p>
+      </section>
+    </main>
+
+    <noscript><p class="noscript">Turn on JavaScript to start a circle.</p></noscript>
+  </body>
+</html>

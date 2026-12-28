@@ -1,10 +1,9 @@
 // Run with: node --test "tests/*.test.mjs"
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CIRCLE } from "../js/circle-data.js";
 import { rankByNeed } from "../js/rank-by-need.js";
 
-const months = CIRCLE.months.map((month) => month.id);
+const months = ["feb", "mar", "apr", "may", "jun", "jul"];
 
 test("money needed by May: May, then back to February, and only then June and July", () => {
   assert.deepEqual(rankByNeed(months, "may"), ["may", "apr", "mar", "feb", "jun", "jul"]);

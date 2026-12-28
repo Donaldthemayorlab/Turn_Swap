@@ -15,7 +15,7 @@ export class AssistantMount {
   /**
    * The first chat message once the visitor has a key: what the assistant can do here.
    */
-  static GREETING = "Tell me when you need the pot, and I'll rank the months for you. I can also find swaps and show who takes the pot when.";
+  static GREETING = "Tell me when you need the money, and I'll rank the months for you. I can also find swaps and show who collects when.";
 
   /**
    * The status line's words once the assistant can answer.
@@ -40,11 +40,11 @@ export class AssistantMount {
    * leave this empty.
    */
   static DIALOGS = {
-    lock_order: {
-      title: "Lock this order?",
-      sentence: "This order becomes final for the whole circle. You can't undo it.",
-      confirm: "Lock the order",
-      decline: "Keep it open",
+    answer_swap: {
+      title: "Send your answer to this swap?",
+      sentence: "The swap is final once everyone in it has said yes, and one no cancels it. You can't undo either.",
+      confirm: "Send my answer",
+      decline: "Don't send it",
     },
   };
 
@@ -56,6 +56,10 @@ export class AssistantMount {
   static async start() {
     const status = document.querySelector("#assistant-status");
     const siteBase = new URL("./", import.meta.url).href;
+    if (!App.page.view) {
+      status.textContent = "The assistant starts when your circle has loaded. Reload the page to try again.";
+      return null;
+    }
     try {
       // Load the runtime here, so a missing or broken runtime is reported too.
       const { boot } = await import("./runtime/index.js");
@@ -252,12 +256,9 @@ export class AssistantMount {
    * :return: Details by label, {refusal: reason}, or {} when the action has none.
    */
   static reviewDetails(action, args) {
-    if (action === "lock_order") {
-      const check = App.page.checkLock(args);
-      if (!check.ok) {
-        return { refusal: check.reason };
-      }
-      return Object.fromEntries(check.newOrder.map((row) => [row.month, row.member]));
+    if (action === "answer_swap") {
+      const check = App.page.checkAnswer(args);
+      return check.ok ? check.details : { refusal: check.reason };
     }
     return {};
   }

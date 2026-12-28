@@ -1,0 +1,10 @@
+// How Cloudflare runs server/worker.js. GitHub Pages serves everything else.
+{
+  "name": "turn-swap",
+  "main": "server/worker.js",
+  "compatibility_date": "2026-11-01",
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "CircleRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CircleRoom"] }],
+  // The sites whose pages may call this server, with a space between them.
+  "vars": { "SITE_ORIGINS": "https://donaldthemayorlab.github.io" }
+}
