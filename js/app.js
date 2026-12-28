@@ -38,7 +38,7 @@ class CirclePage {
   }
 
   setUpSample() {
-    byId("start-own").hidden = !SERVER;
+    byId("start-own").hidden = true; // Until the server on Cloudflare has been tested.
     for (const member of this.view.members) byId("me").append(new Option(member.name, member.id));
     byId("me").addEventListener("change", (event) => { this.circle.me = event.target.value; this.render(); });
     byId("reset").addEventListener("click", () => { this.circle.reset(); this.render(); byId("me").focus(); });
