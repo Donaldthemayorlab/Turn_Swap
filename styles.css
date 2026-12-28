@@ -24,6 +24,9 @@ a { color: inherit; }
 :focus-visible { outline: 3px solid var(--pen); outline-offset: 2px; }
 .quiet-text { color: var(--soft-ink); font-size: 0.9375rem; }
 
+.opening-note { display: none; margin: 64px auto; width: min(1080px, 100% - 40px); font-size: 1.25rem; font-weight: 600; }
+.opening .opening-note { display: block; }
+.opening main, .opening .top nav { visibility: hidden; height: 0; overflow: hidden; }
 .top, main { width: min(1080px, 100% - 40px); margin-inline: auto; }
 .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 24px; padding: 20px 0; border-bottom: 1px solid var(--rule); }
 .brand { font-weight: 700; font-size: 1.1875rem; text-decoration: none; }

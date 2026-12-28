@@ -38,7 +38,7 @@ class CirclePage {
   }
 
   setUpSample() {
-    byId("start-own").hidden = true; // Until the server on Cloudflare has been tested.
+    byId("start-own").hidden = !SERVER;
     for (const member of this.view.members) byId("me").append(new Option(member.name, member.id));
     byId("me").addEventListener("change", (event) => { this.circle.me = event.target.value; this.render(); });
     byId("reset").addEventListener("click", () => { this.circle.reset(); this.render(); byId("me").focus(); });
@@ -276,7 +276,7 @@ class CirclePage {
     byId("join").hidden = lost || Boolean(view.me);
     byId("joined").hidden = lost || !view.me;
     byId("organiser").hidden = lost || !circle.isOrganiser;
-    byId("title").textContent = lost ? "This circle isn't here." : view.name;
+    byId("title").textContent = !lost ? view.name : circle.gone ? "This circle isn't here." : "Your circle can't open yet.";
     if (lost) {
       byId("lead").textContent = circle.gone ? "It was deleted, or the link isn't complete. Ask the person who sent you the link." : this.problem;
       return;
@@ -369,7 +369,7 @@ class CirclePage {
     byId("answer").hidden = !open;
     if (open) {
       const others = mine.moves.filter((candidate) => candidate !== move);
-      byId("answer-others").textContent = `${others.map((other) => `${this.member(other.member).name} moves from ${this.label(other.from)} to ${this.label(other.to)}.`).join(" ")} The swap is final when all ${mine.moves.length} of you say yes. If anyone stays, it's off.`;
+      byId("answer-others").textContent = `${others.map((other) => `${this.member(other.member).name} moves from ${this.label(other.from)} to ${this.label(other.to)}.`).join(" ")} The swap is final when ${others.length === 1 ? "you both" : `all ${mine.moves.length} of you`} say yes. If anyone stays, it's off.`;
       byId("answer-rule").textContent = view.leavingRule ? `Your circle's rule for leaving early: ${view.leavingRule}` : "";
       byId("say-yes").hidden = answered;
       byId("say-yes").textContent = `Yes, swap to ${this.label(move.to)}`;
@@ -473,3 +473,4 @@ class CirclePage {
  * The one page object, which site.js and site-actions.js share with the buttons.
  */
 export const App = { page: await CirclePage.open() };
+document.documentElement.classList.remove("opening");
