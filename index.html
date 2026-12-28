@@ -9,7 +9,12 @@
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="preload" href="fonts/bitter.woff" as="font" type="font/woff" crossorigin>
     <link rel="stylesheet" href="styles.css">
-    <!-- On a slow connection, a member must not see the sample while their own circle loads. -->
+    <!-- On a slow connection, a member must not see the sample while their own circle loads.
+         These rules are here and not in styles.css, so an old copy of that file can't break them. -->
+    <style>
+      html:not(.opening) .opening-note { display: none; }
+      .opening main, .opening .top nav { visibility: hidden; height: 0; overflow: hidden; }
+    </style>
     <script>if (location.hash.startsWith("#circle=")) document.documentElement.className = "opening";</script>
     <script type="module" src="js/app.js"></script>
     <script type="module" src="site.js"></script>
