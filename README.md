@@ -11,7 +11,7 @@ The front page opens on a sample circle that lives in the visitor's browser. For
 - A ranking goes from the member's phone to the server and back to that phone only. The server deletes all rankings once the order is final.
 - The circle sees who has ranked, and which swaps are waiting, agreed or off. It isn't told who said no.
 - The first phone that picks a name keeps it, with a random key. The server stores only a fingerprint of the key.
-- The person who started the circle can free a name, which deletes its ranking, or delete the whole circle. They can't see rankings.
+- The person who started the circle can go ahead without members who haven't ranked, and those members keep their months. They can also free a name, which deletes its ranking, or delete the whole circle. They can't see rankings.
 - The chat and the AI key go from the visitor's browser straight to their AI provider, never to this server.
 
 ## Check it

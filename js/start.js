@@ -58,9 +58,16 @@ class StartPage {
     return /^\d+$/.test(digits) ? Number(digits) : 0;
   }
 
+  /** How many have already collected, or -1 for anything that isn't a number. */
+  get collected() {
+    const typed = byId("collected").value.trim();
+    return /^\d*$/.test(typed) ? Number(typed) : -1;
+  }
+
   /** Put the right month beside each name, and show what one person collects. */
   render() {
     const { inputs, contribution } = this;
+    const people = inputs.length + Math.max(this.collected, 0);
     const months = monthsFrom(byId("first-month").value, inputs.length);
     inputs.forEach((input, index) => {
       input.previousElementSibling.textContent = months[index].label;
@@ -69,7 +76,7 @@ class StartPage {
       remove.setAttribute("aria-label", `Remove the person for ${months[index].label}`);
     });
     byId("add").hidden = inputs.length >= CircleRules.MOST;
-    byId("collects").textContent = contribution ? `With ${inputs.length} people, one person collects ${naira(contribution * inputs.length)} each month.` : "";
+    byId("collects").textContent = contribution ? `With ${people} people, one person collects ${naira(contribution * people)} each month.` : "";
   }
 
   async create() {
@@ -78,6 +85,7 @@ class StartPage {
       contribution: this.contribution,
       firstMonth: byId("first-month").value,
       members: this.inputs.map((input) => input.value),
+      collected: this.collected,
       leavingRule: byId("leaving-rule").value,
     };
     // The server checks this again. Checking here first saves a trip when something is missing.

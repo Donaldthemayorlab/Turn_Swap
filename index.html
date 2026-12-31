@@ -61,10 +61,12 @@
             <div><dt>Each pays in</dt><dd id="card-contribution"></dd></div>
             <div><dt>One person collects</dt><dd id="card-pot"></dd></div>
           </dl>
-          <svg id="ring" viewBox="0 0 400 416" role="img"></svg>
-          <ol id="order-list" hidden></ol>
+          <div class="order">
+            <svg id="ring" viewBox="0 0 400 416" role="img"></svg>
+            <ol id="order-list" hidden></ol>
+            <span id="stamp" class="stamp" aria-hidden="true" hidden>Final</span>
+          </div>
           <figcaption id="order-caption"></figcaption>
-          <span id="stamp" class="stamp" aria-hidden="true" hidden>Final</span>
         </figure>
       </section>
 
@@ -88,6 +90,11 @@
           <h2 id="swaps-heading">Find swaps</h2>
           <p id="swap-status" class="status" role="status" tabindex="-1"></p>
           <p class="buttons"><button id="find" type="button">Find swaps</button></p>
+          <div id="without" hidden>
+            <p>You started this circle, so you can go ahead now. Nothing would change for anyone who hasn't ranked.</p>
+            <p class="buttons"><button id="go-ahead" type="button" class="plain">Find swaps without them</button></p>
+          </div>
+          <p id="left-out" class="quiet-text" hidden></p>
           <p id="my-swap" class="my-swap"></p>
           <div id="answer" class="ask" hidden>
             <p id="answer-others"></p>
@@ -133,6 +140,7 @@
           <li>Ordinary code finds two or more members who each prefer the next one's month. No AI decides who gets what.</li>
           <li>A swap only counts when everyone in it says yes. One no cancels it, and nobody is told who said no.</li>
           <li>You keep your month unless a swap gives you one you ranked higher, so an honest ranking is always your best move.</li>
+          <li data-only="real" hidden>The person who started this circle can go ahead without members who haven't ranked. Those members keep their months.</li>
           <li data-only="real" hidden>Your ranking is kept on this site's server until the order is final, then deleted. The whole circle is deleted 60 days after its last change.</li>
         </ul>
       </section>
@@ -140,16 +148,19 @@
       <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
         <h2 id="assistant-heading">Ask the assistant</h2>
         <p>Say when you need the money in your own words. The assistant turns it into a ranking and can find swaps for you.</p>
-        <p class="assistant-note quiet-text">Your messages and this page's data go to the AI provider you choose in the settings below. When a free OpenRouter model is full, the site tries others that don't learn from your messages, and asks you before it uses one that does. If you'd rather not type your reason anywhere, tap the months above instead.</p>
-        <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
-        <div id="agent-app">
-          <div data-ns-slot="header"></div>
-          <div class="assistant-panels">
-            <div data-ns-slot="chat"></div>
-            <div data-ns-slot="agents"></div>
+        <details id="assistant-panel" open>
+          <summary data-only="real" hidden>Open the assistant. It needs an AI key of your own.</summary>
+          <p class="assistant-note quiet-text">Your messages and this page's data go to the AI provider you choose in the settings below. When a free OpenRouter model is full, the site tries others that don't learn from your messages, and asks you before it uses one that does. If you'd rather not type your reason anywhere, tap the months above instead.</p>
+          <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+          <div id="agent-app">
+            <div data-ns-slot="header"></div>
+            <div class="assistant-panels">
+              <div data-ns-slot="chat"></div>
+              <div data-ns-slot="agents"></div>
+            </div>
+            <div data-ns-slot="settings"></div>
           </div>
-          <div data-ns-slot="settings"></div>
-        </div>
+        </details>
       </section>
     </main>
 

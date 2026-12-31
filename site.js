@@ -79,6 +79,7 @@ export class AssistantMount {
         : AssistantMount.CONNECTED;
       if (!needsKey) {
         AssistantMount.greet();
+        document.querySelector("#assistant-panel").open = true;
       }
       return booted.engine;
     } catch (error) {

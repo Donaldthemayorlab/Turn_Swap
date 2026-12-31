@@ -21,8 +21,6 @@ export class SharedCircle {
   constructor(id) {
     this.id = id;
     this.phone = SharedCircle.recall(id);
-    this.sent = 0;
-    this.shown = 0;
   }
 
   /**
@@ -48,10 +46,16 @@ export class SharedCircle {
     return Object.hasOwn(this.phone.keys, member);
   }
 
+  /** The key for the name this phone is using now, if there is one. */
+  get key() {
+    return this.phone.keys[this.phone.me];
+  }
+
   async refresh() {
+    const key = this.key;
     const outcome = await this.act("view");
     // The organiser freed this phone's name, so its key is no longer good for anything.
-    if (outcome.ok && this.phone.me && !outcome.circle.me) {
+    if (outcome.ok && key && key === this.key && !outcome.circle.me) {
       delete this.phone.keys[this.phone.me];
       this.phone.me = null;
       this.save();
@@ -61,13 +65,14 @@ export class SharedCircle {
 
   /** Use a name on this phone: one it already has, or a free one. */
   async pick(member) {
-    const key = this.phone.keys[member] ?? SharedCircle.newKey();
-    const outcome = await this.act(this.holds(member) ? "view" : "join", { member }, key);
-    if (outcome.ok) {
-      this.phone.keys[member] = key;
-      this.phone.me = member;
-      this.save();
-    }
+    // Keep the key before sending it. If the answer gets lost on a bad connection, the next
+    // press sends the same key, and the server knows that the name is this phone's.
+    this.phone.keys[member] ??= SharedCircle.newKey();
+    this.save();
+    const outcome = await this.act("join", { member }, this.phone.keys[member]);
+    if (outcome.ok) this.phone.me = member;
+    else if (outcome.circle) delete this.phone.keys[member]; // Another phone has the name.
+    this.save();
     return outcome;
   }
 
@@ -94,28 +99,37 @@ export class SharedCircle {
     return this.act("answer", request);
   }
 
+  /** For the organiser: find swaps without the members who haven't ranked. */
+  goAhead() {
+    return this.organise("go-ahead");
+  }
+
   /** For the organiser: let another phone pick this name. */
-  async free(member) {
-    const outcome = await this.act("free", { member }, this.phone.organiser);
-    await this.refresh();
-    return outcome;
+  free(member) {
+    return this.organise("free", { member });
   }
 
   /** For the organiser: delete the circle and everything in it. */
   delete() {
-    return this.act("delete", {}, this.phone.organiser);
+    return this.organise("delete");
+  }
+
+  /** Send one action as the organiser, then look again as the member this phone is. */
+  async organise(action, input = {}) {
+    const outcome = await SharedCircle.post(`circles/${this.id}/${action}`, this.phone.organiser, input);
+    if (outcome.gone) this.gone = true;
+    else await this.refresh();
+    return outcome;
   }
 
   /** Send one action and keep the newest view that comes back. */
-  async act(action, input = {}, key = this.phone.keys[this.phone.me]) {
-    this.sent += 1;
-    const turn = this.sent;
+  async act(action, input = {}, key = this.key) {
+    const { me } = this.phone;
     const outcome = await SharedCircle.post(`circles/${this.id}/${action}`, key, input);
-    // A slow answer to an older question must not undo a newer one.
-    if (outcome.circle && turn > this.shown) {
-      this.shown = turn;
-      this.view = outcome.circle;
-    }
+    // Answers can arrive late and out of order. Skip one that is older than what the page
+    // shows, and one to a question from before this phone changed names.
+    const changes = (view) => view?.changes ?? 0;
+    if (outcome.circle && changes(outcome.circle) >= changes(this.view) && me === this.phone.me) this.view = outcome.circle;
     if (outcome.gone) this.gone = true;
     return outcome;
   }

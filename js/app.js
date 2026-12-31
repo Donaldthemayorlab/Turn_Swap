@@ -48,12 +48,16 @@ class CirclePage {
     for (const part of document.querySelectorAll("[data-only=sample]")) part.hidden = true;
     for (const part of document.querySelectorAll("[data-only=real]")) part.hidden = false;
     byId("organiser").hidden = !this.circle.isOrganiser;
+    byId("assistant-panel").open = false; // Most members have no AI key and don't need one.
     this.onPress("join-button", "join-status", async () => {
-      const outcome = await this.circle.pick(byId("who").value);
+      const name = byId("who").value;
+      if (!name) return refuse("Choose your name from the list first.");
+      const outcome = await this.circle.pick(name);
       if (outcome.ok) requestAnimationFrame(() => byId("work").scrollIntoView());
       return outcome;
     });
     this.onPress("put-down", "join-status", () => this.circle.putDown());
+    this.onPress("go-ahead", "swap-status", () => this.circle.goAhead());
     this.onPress("free-button", "organiser-status", async () => {
       const outcome = await this.circle.free(byId("free").value);
       return { ...outcome, say: outcome.message };
@@ -108,7 +112,8 @@ class CirclePage {
       circle: {
         name: view.name,
         eachPaysIn: `${naira(view.contribution)} a month`,
-        collectedEachMonth: naira(view.contribution * view.members.length),
+        peoplePayingIn: view.people,
+        collectedEachMonth: naira(view.contribution * view.people),
         note: this.circle.isSample ? byId("sample-note").textContent.trim() : "This is a real circle. No money moves on this site.",
       },
       months: view.months.map(({ id, label }) => ({ id, label })),
@@ -118,6 +123,7 @@ class CirclePage {
         : "The visitor hasn't picked their name at the top of the page yet.",
       stage: view.stage,
       swaps: this.swapsInWords(),
+      swapsFoundWithout: view.leftOut.map((id) => this.member(id).name),
       version: view.version,
       howItWorks: [...document.querySelectorAll("#how-it-works li:not([hidden])")].map((item) => item.textContent.trim()),
     };
@@ -265,7 +271,7 @@ class CirclePage {
     }
     byId("card-name").textContent = view.name;
     byId("card-contribution").textContent = `${naira(view.contribution)} a month`;
-    byId("card-pot").textContent = `${naira(view.contribution * view.members.length)} a month`;
+    byId("card-pot").textContent = `${naira(view.contribution * view.people)} a month`;
     this.drawOrder();
     this.drawRanking();
     this.drawSwaps();
@@ -281,9 +287,15 @@ class CirclePage {
       byId("lead").textContent = circle.gone ? "It was deleted, or the link isn't complete. Ask the person who sent you the link." : this.problem;
       return;
     }
-    byId("lead").textContent = `${view.members.length} people pay in ${naira(view.contribution)} each month, and one of them collects ${naira(view.contribution * view.members.length)}.${view.stage === "ranking" ? " See if swapping months helps anyone." : ""}`;
+    byId("lead").textContent = [
+      `${view.people} people pay in ${naira(view.contribution)} each month, and one of them collects ${naira(view.contribution * view.people)}.`,
+      view.people > view.members.length && `${view.members.length} of them haven't collected yet.`,
+      view.stage === "ranking" && "See if swapping months helps anyone.",
+    ].filter(Boolean).join(" ");
+    // Nobody is chosen at first, so a quick tap on the button can't take someone else's name.
     const taken = (member) => member.joined && !circle.holds(member.id);
-    CirclePage.fillSelect(byId("who"), view.members.map((member) => new Option(taken(member) ? `${member.name} (on another phone)` : member.name, member.id, false, false)), view.members.map(taken));
+    const people = view.members.map((member) => new Option(taken(member) ? `${member.name} (on another phone)` : member.name, member.id));
+    CirclePage.fillSelect(byId("who"), [new Option("Choose your name", ""), ...people], [false, ...view.members.map(taken)]);
     CirclePage.fillSelect(byId("free"), view.members.filter((member) => member.joined).map((member) => new Option(member.name, member.id)));
     byId("free-button").disabled = !view.members.some((member) => member.joined);
     if (view.me) byId("joined-line").textContent = `You're ${this.member(view.me).name}. You collect in ${this.label(this.member(view.me).month)}.`;
@@ -307,11 +319,13 @@ class CirclePage {
     byId("rank").hidden = !view.me || !this.circle.isSample && view.stage === "final";
     this.drawBoxes(closed);
     const unsaved = (view.ranking ?? []).join() !== draft.join();
+    const late = view.stage === "answering" && view.leftOut.includes(view.me);
     byId("save").disabled = closed || draft.length === 0 || !unsaved;
     byId("clear").disabled = closed || draft.length === 0;
     byId("rank-status").textContent = closed
       ? "Rankings are closed."
-      : unsaved && draft.length > 0 ? "Save this ranking to use it." : view.ranking ? `${this.member(view.me).name}'s ranking is in.` : "";
+      : unsaved && draft.length > 0 ? "Save this ranking to use it."
+      : view.ranking ? `${this.member(view.me).name}'s ranking is in${late ? ", but the swaps below were found before it" : ""}.` : "";
   }
 
   drawBoxes(closed) {
@@ -350,13 +364,14 @@ class CirclePage {
 
     byId("find").hidden = view.stage !== "ranking";
     byId("find").disabled = waiting.length > 0 || !view.me;
+    byId("without").hidden = !(this.circle.isOrganiser && view.stage === "ranking" && waiting.length > 0 && total - waiting.length > 1);
+    byId("left-out").hidden = view.leftOut.length === 0;
+    byId("left-out").textContent = view.leftOut.length > 0 ? `This search didn't wait for ${this.names(view.leftOut)}. Nothing changes for them.` : "";
     byId("swap-status").textContent = {
-      ranking: () => {
-        if (found) return "Every swap is off, so everyone keeps their month. Anyone can change their ranking, then find swaps again.";
-        if (view.swaps) return CircleRules.summary(view);
-        if (waiting.length === 0) return `All ${total} rankings are in.`;
-        return `${total - waiting.length} of ${total} rankings are in. Waiting for ${listOf(waiting)}.`;
-      },
+      ranking: () => [
+        found ? "Every swap is off, so everyone keeps their month. Anyone can change their ranking, then find swaps again." : view.swaps && CircleRules.summary(view),
+        waiting.length > 0 ? `${total - waiting.length} of ${total} rankings are in. Waiting for ${listOf(waiting)}.` : !view.swaps && `All ${total} rankings are in.`,
+      ].filter(Boolean).join(" "),
       answering: () => `${CircleRules.summary({ members: view.members, swaps: going })} ${this.circle.isSample ? "In this sample, everyone else says yes." : `Waiting for ${this.names(asked)}.`}`,
       final: () => "The order is final.",
     }[view.stage]();
@@ -409,7 +424,7 @@ class CirclePage {
     const changed = rows.some((row) => row.from !== row.month.id);
     const title = view.stage === "final" ? "The final order" : changed ? "The new order, if everyone agrees" : "Who collects when";
     byId("order-caption").textContent = changed && rows.length <= 8 ? `${title}. Lines show each move.` : title;
-    byId("ring").hidden = rows.length > 8;
+    byId("ring").toggleAttribute("hidden", rows.length > 8); // An SVG has no hidden property.
     byId("order-list").hidden = rows.length <= 8;
     if (rows.length > 8) {
       byId("order-list").replaceChildren(...rows.map(({ month, member }) => {

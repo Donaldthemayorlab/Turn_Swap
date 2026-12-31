@@ -36,12 +36,13 @@ main > * { margin-top: 64px; }
 .work { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; }
 
 /* The card */
-.thrift-card { position: relative; margin: 0; padding: 18px 20px 20px; background: var(--card); border-radius: 6px; }
+.thrift-card { margin: 0; padding: 18px 20px 20px; background: var(--card); border-radius: 6px; }
 .card-head { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0 0 8px; font-size: 0.875rem; }
 .card-head div { flex: 1 1 auto; border-bottom: 1.5px dotted var(--ink); }
 .card-head dt { font-weight: 600; }
 .card-head dd { margin: 0; color: var(--pen); font-style: italic; font-weight: 600; font-size: 1rem; }
 #ring { display: block; width: 100%; height: auto; }
+#ring[hidden] { display: none; }
 .seat { fill: var(--card); stroke: var(--ink); stroke-width: 1.5; }
 .seat-month, .seat-name { text-anchor: middle; }
 .seat-month { fill: var(--ink); font-size: 14px; font-weight: 600; }
@@ -52,7 +53,10 @@ figcaption { font-size: 0.875rem; text-align: center; }
 #order-list { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; margin: 12px 0; padding: 0; list-style: none; }
 #order-list li { padding: 7px 0; border-bottom: 1.5px dotted var(--ink); }
 #order-list strong { color: var(--pen); font-style: italic; }
-.stamp { position: absolute; top: 52%; left: 50%; padding: 2px 16px 4px; border: 4px solid var(--stamp); border-radius: 4px; color: var(--stamp); background: var(--card); font-size: 2rem; font-weight: 800; transform: translate(-50%, -50%) rotate(-9deg); animation: stamp 180ms ease-out; }
+.order { position: relative; }
+.stamp { position: absolute; top: 50%; left: 50%; padding: 2px 16px 4px; border: 4px solid var(--stamp); border-radius: 4px; color: var(--stamp); background: var(--card); font-size: 2rem; font-weight: 800; transform: translate(-50%, -50%) rotate(-9deg); animation: stamp 180ms ease-out; }
+/* In the ring the middle is empty. A list has no empty middle, so there the stamp goes below it. */
+#order-list:not([hidden]) + .stamp:not([hidden]) { position: static; display: block; width: max-content; margin: 18px auto 14px; transform: rotate(-4deg); animation: none; }
 @keyframes stamp { from { opacity: 0; transform: translate(-50%, -50%) rotate(-9deg) scale(1.5); } }
 
 /* Buttons and boxes */
@@ -85,7 +89,7 @@ tr:not(.swapped) td:nth-child(3) { color: var(--soft-ink); }
 .my-swap:empty { display: none; }
 #answer { margin-bottom: 28px; }
 .organiser { margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--rule); }
-.organiser summary { font-weight: 600; cursor: pointer; }
+.organiser summary, #assistant-panel > summary { font-weight: 600; cursor: pointer; }
 .organiser p { margin-top: 14px; }
 .organiser input { width: 20px; height: 20px; margin: 0 6px 0 0; vertical-align: -3px; }
 

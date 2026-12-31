@@ -7,7 +7,7 @@
  * @param {function(): {name: string, link: string}} circle  The circle to share.
  */
 export function shareLink(share, copy, circle) {
-  const message = ({ name }) => `Let's see if swapping months helps anyone in ${name}. Open the link, pick your name and rank the months. Nobody sees your ranking, not even me.`;
+  const message = ({ name }) => `Let's see if swapping months helps anyone in ${name}. Open the link, pick your name and rank the months. The site doesn't show your ranking to anyone, not even me, and it never asks for money or bank details.`;
   share.hidden = !navigator.share;
   share.addEventListener("click", () => {
     const { name, link } = circle();

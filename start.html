@@ -29,17 +29,22 @@
           <span id="collects" class="quiet-text"></span>
         </p>
         <p class="field">
-          <label for="first-month">When does the first person collect?</label>
+          <label for="first-month">When does the next person collect?</label>
           <select id="first-month"></select>
         </p>
 
         <fieldset>
           <legend>Who collects, in order?</legend>
-          <p class="quiet-text">Include yourself. First names are enough.</p>
+          <p class="quiet-text">Put the next person first, and include yourself. Leave out anyone who has already collected. First names are enough.</p>
           <ol id="people" class="people"></ol>
           <p><button id="add" type="button" class="plain">Add another person</button></p>
         </fieldset>
 
+        <p class="field">
+          <label for="collected">How many people have already collected this round?</label>
+          <input id="collected" inputmode="numeric" maxlength="2" autocomplete="off" value="0" aria-describedby="still-pay">
+          <span id="still-pay" class="quiet-text">They still pay in, so they count towards what one person collects.</span>
+        </p>
         <p class="field">
           <label for="leaving-rule">What happens if someone collects early and stops paying? (You can leave this empty.)</label>
           <textarea id="leaving-rule" rows="2" maxlength="160"></textarea>
