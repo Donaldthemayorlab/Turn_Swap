@@ -60,11 +60,12 @@ export default {
  * can't overwrite each other.
  *
  * What it stores: circle (see CircleRules), organiser (the fingerprint of the key of the
- * phone that started the circle) and phones (member id to the fingerprint of the key of
- * the phone that uses that name).
+ * phone that started the circle), phones (member id to the fingerprint of the key of the
+ * phone that uses that name) and changes (how many there have been, so that a phone can
+ * tell which of two answers is newer).
  */
 export class CircleRoom {
-  static ACTIONS = ["view", "join", "rank", "need", "swaps", "answer", "free", "delete"];
+  static ACTIONS = ["view", "join", "rank", "need", "swaps", "go-ahead", "answer", "free", "delete"];
 
   /** A circle nobody has changed for this long is deleted. */
   static KEEP_MS = 60 * 24 * 60 * 60 * 1000;
@@ -81,7 +82,7 @@ export class CircleRoom {
       const made = CircleRules.create(input);
       if (!made.ok) return reply(made);
       if (!key) return reply(refuse("Send a key for this phone."));
-      room = { circle: made.data, organiser: key, phones: {} };
+      room = { circle: made.data, organiser: key, phones: {}, changes: 0 };
       await this.save(room);
       return reply({ ok: true });
     }
@@ -104,6 +105,10 @@ export class CircleRoom {
     if (action === "view") return { ok: true };
     if (action === "join") return this.join(room, rules, key, input.member);
     if (action === "free") return this.free(room, rules, key, input.member);
+    if (action === "go-ahead") {
+      if (key !== room.organiser) return refuse("Only the person who started this circle can go ahead without the others.");
+      return rules.findSwaps({ wait: false });
+    }
     if (!me) return refuse("Say which member you are first.");
     if (action === "rank") return rules.saveRanking(me, input.months);
     if (action === "need") return rules.rankByNeed(me, input.month);
@@ -115,8 +120,10 @@ export class CircleRoom {
   join(room, rules, key, id) {
     const member = rules.member(id);
     if (!member || !key) return refuse("Pick a name from the list.");
-    if (this.memberWith(room, key)) return refuse("This phone already has a name in this circle.");
-    if (room.phones[id]) return refuse(`${member.name} is already on another phone. If that isn't right, ask the person who started this circle to free the name.`);
+    // A phone that never got the first answer asks again with the same key.
+    const mine = this.memberWith(room, key);
+    if (mine && mine !== id) return refuse("This phone already has a name in this circle.");
+    if (!mine && room.phones[id]) return refuse(`${member.name} is already on another phone. If that isn't right, ask the person who started this circle to free the name.`);
     room.phones[id] = key;
     return { ok: true, message: `You're ${member.name}.` };
   }
@@ -129,8 +136,7 @@ export class CircleRoom {
     delete room.phones[id];
     if (!(room.circle.swaps ?? []).some((swap) => CircleRules.statusOf(swap) === "agreed")) {
       delete room.circle.rankings[id];
-      room.circle.swaps = null;
-      room.circle.version += 1;
+      rules.dropSwapsFrom(id);
     }
     return { ok: true, message: `${member.name}'s name is free. They can open the link and pick it again.` };
   }
@@ -145,6 +151,7 @@ export class CircleRoom {
   viewFor(room, key) {
     const view = new CircleRules(room.circle).view(this.memberWith(room, key));
     for (const member of view.members) member.joined = Boolean(room.phones[member.id]);
+    view.changes = room.changes;
     return view;
   }
 
@@ -153,6 +160,7 @@ export class CircleRoom {
   }
 
   async save(room) {
+    room.changes = (room.changes ?? 0) + 1;
     await this.storage.put("room", room);
     await this.storage.setAlarm(Date.now() + CircleRoom.KEEP_MS);
   }

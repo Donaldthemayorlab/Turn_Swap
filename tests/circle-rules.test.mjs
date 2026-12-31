@@ -82,6 +82,59 @@ test("looking for swaps again keeps the answers so far", () => {
   assert.deepEqual(rules.data, before);
 });
 
+test("without waiting, swaps are found among those who ranked, and the others keep their months", () => {
+  const rules = sample();
+  delete rules.data.rankings.efe;
+  delete rules.data.rankings.chidi;
+  assert.match(rules.findSwaps().reason, /Waiting for a ranking from Chidi and Efe/);
+  assert.ok(rules.findSwaps({ wait: false }).ok);
+  assert.deepEqual(rules.view("amaka").leftOut, ["chidi", "efe"]);
+  const moving = rules.data.swaps.flatMap((swap) => swap.moves.map((move) => move.member));
+  assert.ok(moving.length > 0 && !moving.includes("efe") && !moving.includes("chidi"));
+  for (const id of moving) say(rules, id, true);
+  assert.equal(rules.stage(), "final");
+  assert.deepEqual([now(rules).chidi, now(rules).efe], ["apr", "jun"]);
+});
+
+test("one ranking is never enough to find swaps", () => {
+  const rules = sample();
+  rules.data.rankings = { amaka: SAMPLE.rankings.amaka };
+  assert.match(rules.findSwaps({ wait: false }).reason, /Waiting for a ranking from Bayo/);
+});
+
+test("a late ranking leaves swaps that are waiting for answers alone, and counts next time", () => {
+  const rules = sample();
+  delete rules.data.rankings.efe;
+  rules.findSwaps({ wait: false });
+  const [first] = rules.data.swaps[0].moves;
+  say(rules, first.member, true);
+  const before = structuredClone(rules.data);
+  assert.match(rules.saveRanking("efe", SAMPLE.rankings.efe).message, /found without it/);
+  assert.deepEqual([rules.data.swaps, rules.data.version], [before.swaps, before.version]);
+  // Once nothing waits for an answer any more, the next search uses every ranking.
+  for (const swap of rules.data.swaps) say(rules, swap.moves[1].member, false);
+  assert.equal(rules.stage(), "ranking");
+  assert.ok(rules.findSwaps().ok);
+  assert.deepEqual(rules.data.leftOut, []);
+  assert.ok(rules.data.swaps.some((swap) => swap.moves.some((move) => move.member === "efe")));
+});
+
+test("people who have already collected count towards the amount, but not towards the months", () => {
+  const form = { name: "Halfway", contribution: 20000, firstMonth: "2027-01", members: ["Ada", "Bola", "Chike"], collected: 7 };
+  const view = new CircleRules(CircleRules.create(form).data).view(null);
+  assert.equal(view.people, 10);
+  assert.equal(view.months.length, 3);
+  for (const collected of [-1, 1.5, "7", 51]) assert.match(CircleRules.create({ ...form, collected }).reason, /already collected/);
+});
+
+test("a circle from before the server kept collected and leftOut still works", () => {
+  const { collected, leftOut, ...old } = CircleRules.create({ name: "Older", contribution: 5000, firstMonth: "2027-01", members: ["Ada", "Bola", "Chike"] }).data;
+  const rules = new CircleRules(old);
+  assert.equal(rules.view(null).people, 3);
+  for (const id of ["m1", "m2", "m3"]) assert.ok(rules.saveRanking(id, ["mar-2027"]).ok);
+  assert.ok(rules.findSwaps().ok);
+});
+
 test("a new circle starts from the order the members already have", () => {
   const form = { name: "Mama Ngozi's ajo", contribution: 5000, firstMonth: "2026-11", members: ["Ngozi", " Tunde ", "Ọláyínká", "Musa"], leavingRule: "" };
   const { ok, data } = CircleRules.create(form);

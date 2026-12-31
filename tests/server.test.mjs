@@ -71,6 +71,28 @@ test("a name belongs to the first phone that picks it, until the organiser frees
   assert.equal((await act("view", KEYS.m1)).circle.me, null);
 });
 
+test("a phone that never got the answer can pick the same name again", async () => {
+  const { act } = await start();
+  await act("join", KEYS.m1, { member: "m1" });
+  assert.equal((await act("join", KEYS.m1, { member: "m1" })).circle.me, "m1");
+  assert.match((await act("join", KEYS.m1, { member: "m2" })).reason, /already has a name/);
+});
+
+test("only the organiser can go ahead without a member who hasn't ranked", async () => {
+  const { act } = await start();
+  await joinAll(act);
+  for (const id of ["m1", "m2"]) await act("rank", KEYS[id], { months: RANKINGS[id] });
+  assert.match((await act("swaps", KEYS.m1)).reason, /Waiting for a ranking from Chidi/);
+  assert.match((await act("go-ahead", KEYS.m1)).reason, /Only the person who started/);
+  assert.ok((await act("go-ahead", KEYS.organiser)).ok);
+  const { circle } = await act("view", KEYS.m3);
+  assert.equal(circle.stage, "answering");
+  assert.deepEqual(circle.leftOut, ["m3"]);
+  // Freeing the name of someone the swaps don't use leaves the swaps alone.
+  await act("free", KEYS.organiser, { member: "m3" });
+  assert.equal((await act("view", KEYS.m1)).circle.stage, "answering");
+});
+
 test("a phone without a name can't rank, look for swaps or answer", async () => {
   const { act } = await start();
   for (const [action, body] of [["rank", { months: ["feb-2027"] }], ["need", { month: "feb-2027" }], ["swaps", {}], ["answer", { agree: true, expectedVersion: 1 }]]) {

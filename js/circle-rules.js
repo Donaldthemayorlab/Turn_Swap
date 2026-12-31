@@ -22,20 +22,25 @@ export class CircleRules {
   /**
    * @param {Object} data  The circle as plain data, which the methods change:
    *   name, contribution, leavingRule, months, version;
+   *   collected, how many people collected before this circle was put on the site;
    *   members, each with id, name and month (when they collect now);
    *   rankings, by member id, which only view() may read out, and only to their owner;
    *   swaps, null until someone looks for them. Each has moves (member, from, to), yes
-   *   (the ids of those who agreed) and refused.
+   *   (the ids of those who agreed) and refused;
+   *   leftOut, the ids of the members the last search didn't wait for.
    */
   constructor(data) {
     this.data = data;
+    // The server may still keep circles from before these two existed.
+    data.collected ??= 0;
+    data.leftOut ??= [];
   }
 
   /**
    * Check the form on start.html and turn it into a new circle's data.
    *
    * @param {Object} form  name, contribution, firstMonth ("2027-02"), members (names in
-   *   the order they collect) and leavingRule.
+   *   the order they collect), collected (how many have already done so) and leavingRule.
    * @returns {{ok: boolean, data?: Object, reason?: string}}
    */
   static create(form) {
@@ -55,9 +60,12 @@ export class CircleRules {
     const leavingRule = tidy(form.leavingRule);
     if (leavingRule.length > 160) return refuse("Keep the rule about leaving early under 160 letters.");
 
+    const collected = form.collected ?? 0;
+    if (!Number.isInteger(collected) || collected < 0 || collected > 50) return refuse("Enter how many people have already collected, or 0 if nobody has.");
+
     const months = monthsFrom(firstMonth, names.length);
     const members = names.map((candidate, index) => ({ id: `m${index + 1}`, name: candidate, month: months[index].id }));
-    return { ok: true, data: { name, contribution, leavingRule, months, members, rankings: {}, swaps: null, version: 1 } };
+    return { ok: true, data: { name, contribution, collected, leavingRule, months, members, rankings: {}, swaps: null, leftOut: [], version: 1 } };
   }
 
   /**
@@ -68,9 +76,11 @@ export class CircleRules {
    * @returns {Object} The circle for that member, as plain data.
    */
   view(me) {
-    const { name, contribution, leavingRule, months, members, rankings, swaps, version } = this.data;
+    const { name, contribution, collected, leavingRule, months, members, rankings, swaps, leftOut, version } = this.data;
     return {
       name, contribution, leavingRule, months, version,
+      people: members.length + collected, // Those who have collected still pay in.
+      leftOut: swaps ? leftOut : [],
       stage: this.stage(),
       me: me ?? null,
       ranking: rankings[me] ?? null,
@@ -106,10 +116,16 @@ export class CircleRules {
     if (new Set(months).size !== months.length) return refuse("Each month can appear only once.");
 
     this.data.rankings[me] = [...months, ...all.filter((id) => !months.includes(id))];
-    // Swaps found from the old rankings no longer count.
+    this.dropSwapsFrom(me);
+    return { ok: true, message: this.data.swaps ? "Your ranking is saved. The swaps that are waiting for answers were found without it." : "Your ranking is saved." };
+  }
+
+  /** Forget the swaps that were found from a member's ranking, because it has changed. */
+  dropSwapsFrom(member) {
+    // A late ranking must not undo swaps that others are answering and that never used it.
+    if (this.stage() === "answering" && this.data.leftOut.includes(member)) return;
     this.data.swaps = null;
     this.data.version += 1;
-    return { ok: true, message: "Your ranking is saved." };
   }
 
   /** Work out the ranking of a member who needs the money by one month, and save it. */
@@ -119,16 +135,24 @@ export class CircleRules {
     return this.saveRanking(me, rankByNeed(all, month));
   }
 
-  /** Find the swaps, once every ranking is in. While swaps wait for answers, keep them. */
-  findSwaps() {
+  /**
+   * Find the swaps, once every ranking is in. While swaps wait for answers, keep them.
+   *
+   * @param {Object} [how]
+   * @param {boolean} [how.wait]  False to go ahead without the members who haven't ranked.
+   *   They keep their months.
+   */
+  findSwaps({ wait = true } = {}) {
     if (this.stage() === "final") return refuse("The order is final.");
     if (this.stage() === "ranking") {
-      const { members, rankings } = this.data;
-      const waiting = members.filter((member) => !rankings[member.id]).map((member) => member.name);
-      if (waiting.length > 0) return refuse(`Waiting for a ranking from ${listOf(waiting)}.`);
+      const { rankings } = this.data;
+      const ranked = this.data.members.filter((member) => rankings[member.id]);
+      const missing = this.data.members.filter((member) => !rankings[member.id]);
+      if (missing.length > 0 && (wait || ranked.length < 2)) return refuse(`Waiting for a ranking from ${listOf(missing.map((member) => member.name))}.`);
 
-      const now = Object.fromEntries(members.map((member) => [member.id, member.month]));
-      const { rings } = findSwapRings(members.map((member) => member.id), now, rankings);
+      const now = Object.fromEntries(ranked.map((member) => [member.id, member.month]));
+      const { rings } = findSwapRings(ranked.map((member) => member.id), now, rankings);
+      this.data.leftOut = missing.map((member) => member.id);
       this.data.swaps = rings.map((ring) => ({
         // Each takes the month the next one has, and the last takes the first one's.
         moves: ring.map((id, index) => ({ member: id, from: now[id], to: now[ring[(index + 1) % ring.length]] })),
